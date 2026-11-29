@@ -1,0 +1,147 @@
+# High-Level Architecture
+
+## Status
+
+Milestone M0 establishes the repository foundation and architecture boundary only. It does not implement application code, agents, API endpoints, database models or a database.
+
+PostgreSQL is planned for persistence but is **not implemented in M0**. Docker is not part of the native Windows development approach and is **not implemented in M0**.
+
+## Architectural Context
+
+The target system separates presentation, application coordination, workflow orchestration, deterministic capabilities and controlled evidence sources:
+
+```text
+Vue 3 / TypeScript frontend
+        |
+        | browser/API boundary
+        v
+FastAPI backend
+        |
+        v
+LangGraph workflow orchestration
+        |
+        +-- specialised agent roles
+        +-- authorised tool boundaries
+        +-- deterministic calculation/check functions
+        |
+        v
+Simulated ERP and later authorised enterprise sources
+
+PostgreSQL (planned) <- evidence, intermediate outputs,
+                        audit events and approvals
+```
+
+### Planned Components
+
+- **Frontend:** Vue 3 and TypeScript presentation and human-review interface.
+- **Backend:** FastAPI application boundary, request handling and workflow coordination.
+- **Orchestration:** LangGraph stateful workflow with limited, specialised roles and explicit stopping conditions.
+- **Deterministic capabilities:** specialised tools or deterministic functions for calculations and formal checks.
+- **Evidence sources:** authorised sources such as a simulated ERP in M0 planning, with provenance retained as data is interpreted.
+- **Persistence:** PostgreSQL is planned for later storage of evidence, intermediate outputs, tool calls, audit events and approvals. It is not configured or implemented in M0.
+- **Runtime platform:** native Windows development using Python 3.13 and the Node.js ecosystem for the Vue/Vite frontend. Docker is not used.
+
+## Data and Decision Boundaries
+
+The architecture will distinguish:
+
+1. **Retrieved facts:** values obtained from authorised sources.
+2. **Calculated values:** results produced by deterministic tools or functions.
+3. **Assumptions:** explicitly stated premises or unresolved inputs.
+4. **Generated interpretations:** agent-generated analysis that is not itself a retrieved or calculated fact.
+
+Source identity and provenance will remain associated with evidence. Material generated interpretations and assumptions will require the human checkpoints specified below.
+
+## R1–R8 Requirement Mapping
+
+### R1 — Structured decision workflow
+
+**Requirement:** A structured workflow shall cover context interpretation, evidence analysis, risk identification and assessment, strategic-alternative evaluation, and recommendation preparation.
+
+**Planned architecture mapping:** FastAPI will coordinate a LangGraph workflow whose stages correspond to these activities. The frontend will present stage outputs and allow human review where required.
+
+**M0 status:** Planned; not implemented.
+
+### R2 — Authorised evidence and provenance
+
+**Requirement:** The system shall use authorised information sources and preserve evidence provenance; retrieved facts, calculated values, assumptions and generated interpretations shall be distinguished.
+
+**Planned architecture mapping:** Source adapters and the simulated ERP will provide controlled evidence. Provenance metadata and typed evidence classes will identify source-derived facts, calculation outputs, assumptions and interpretations. Planned PostgreSQL persistence will retain the relationships between them.
+
+**M0 status:** Planned; not implemented.
+
+### R3 — Defined risk and alternative structures
+
+**Requirement:** Risks and strategic alternatives shall use defined structures. Agents may propose MCDA criteria, weights and scores, but human review and approval are required before formal ranking.
+
+**Planned architecture mapping:** LangGraph agent roles will produce structured risk and alternative outputs. Deterministic MCDA support may calculate formal rankings only after the frontend presents proposed criteria, weights and scores for explicit human approval.
+
+**M0 status:** Planned; not implemented.
+
+### R4 — Deterministic calculations and formal checks
+
+**Requirement:** Specialised tools or deterministic functions shall be used for calculations and formal checks where appropriate.
+
+**Planned architecture mapping:** Narrow, auditable calculation and validation tools will be separated from language-model interpretation. LangGraph nodes will invoke these capabilities through explicit tool boundaries rather than performing formal results through unconstrained generation.
+
+**M0 status:** Planned; not implemented.
+
+### R5 — Least-privilege and bounded agent behavior
+
+**Requirement:** Agent roles, tool permissions, task scope and stopping conditions shall be limited.
+
+**Planned architecture mapping:** Each LangGraph agent role will have a defined responsibility, allowed tools and bounded task input/output. FastAPI and workflow configuration will enforce explicit stopping conditions and prevent unapproved scope expansion or tool use.
+
+**M0 status:** Planned; not implemented.
+
+### R6 — Human governance checkpoints
+
+**Requirement:** Human checkpoints shall cover material uncertainties, risk review, MCDA approval and final recommendation review.
+
+**Planned architecture mapping:** LangGraph checkpoints pause the workflow for frontend-mediated human decisions at uncertainty resolution, risk review, criteria/weight/score approval, and final recommendation review. Approval state must be recorded before the workflow proceeds.
+
+**M0 status:** Planned; not implemented.
+
+### R7 — Auditability and intermediate records
+
+**Requirement:** Intermediate outputs, tool calls, evidence, errors and approval events shall be recorded.
+
+**Planned architecture mapping:** The planned audit record will associate workflow state transitions with evidence references, tool invocations and outputs, errors and human approval events. PostgreSQL is the planned persistence mechanism.
+
+**M0 status:** Planned; not implemented.
+
+### R8 — Defined evaluation against a baseline
+
+**Requirement:** Evaluation shall use a defined baseline, common scenarios and measures for efficiency, recommendation quality, risk identification, consistency and constraint adherence.
+
+**Planned architecture mapping:** `evaluation/scenarios/` will hold common scenarios, `evaluation/baseline/` will hold the comparison baseline, `evaluation/metrics/` will define common measures, and `evaluation/results/` will retain comparable outputs and measurements.
+
+**M0 status:** Planned; not implemented.
+
+## Human-Controlled Workflow
+
+The target workflow is:
+
+1. Interpret context and identify authorised evidence.
+2. Analyse evidence and distinguish facts, calculations, assumptions and interpretations.
+3. Identify and assess risks through a structured representation.
+4. Pause for human review of material uncertainties and risks.
+5. Propose strategic alternatives and MCDA criteria, weights and scores.
+6. Require human approval before formal ranking.
+7. Prepare a recommendation with supporting evidence and limitations.
+8. Require final human review and approval.
+
+## Implementation Boundaries for M0
+
+M0 includes repository structure, ignore rules and architecture documentation only.
+
+The following are explicitly deferred:
+
+- Application code
+- FastAPI API endpoints
+- LangGraph agents and workflow nodes
+- Database models
+- PostgreSQL installation, configuration and implementation
+- Docker configuration and containers
+- Dependency installation
+- Frontend or backend implementation
