@@ -14,7 +14,14 @@ from .common import (
     UTCDateTime,
     UUIDValue,
 )
-from .registries import is_registered_category
+from .registries import (
+    is_registered_calculation_method,
+    is_registered_category,
+    is_registered_cost_category,
+    is_registered_deterministic_function,
+    is_registered_deterministic_tool,
+    is_registered_partner_type,
+)
 
 
 class EntryStrategy(StrEnum):
@@ -186,3 +193,161 @@ class MarketAssumption(StrictBaseModel):
     evidence_ids: tuple[UUIDValue, ...] | None = None
     review_status: MarketAssumptionReviewStatus
     created_at_utc: UTCDateTime
+
+
+class CompetitorObservationStatus(StrEnum):
+    CURRENT = "Current"
+    SUPERSEDED = "Superseded"
+    INVALIDATED = "Invalidated"
+
+
+class PartnerType(StrEnum):
+    DISTRIBUTOR = "Distributor"
+    RESELLER = "Reseller"
+    AGENT = "Agent"
+    JOINT_VENTURE = "JointVenture"
+
+
+class PartnershipRelationshipStatus(StrEnum):
+    CANDIDATE = "Candidate"
+    CONTACTED = "Contacted"
+    IN_DISCUSSION = "InDiscussion"
+    PROPOSED = "Proposed"
+    APPROVED = "Approved"
+    REJECTED = "Rejected"
+    SUPERSEDED = "Superseded"
+
+
+class CostCategory(StrEnum):
+    MARKET_RESEARCH = "MarketResearch"
+    LEGAL = "Legal"
+    SETUP = "Setup"
+    OPERATIONS = "Operations"
+
+
+class EstimatedEntryCostStatus(StrEnum):
+    DRAFT = "Draft"
+    CALCULATED = "Calculated"
+    APPROVED = "Approved"
+    SUPERSEDED = "Superseded"
+    INVALIDATED = "Invalidated"
+
+
+class CompetitorObservation(StrictBaseModel):
+    id: UUIDValue
+    target_market_id: UUIDValue
+    competitor_name: str = Field(min_length=1, max_length=200)
+    observation: str = Field(min_length=1)
+    positioning: str | None = None
+    market_share_percentage: DecimalValue | None = None
+    pricing_observation_amount: DecimalValue | None = None
+    pricing_currency: str | None = Field(default=None, min_length=3, max_length=3)
+    evidence_ids: tuple[UUIDValue, ...] | None = None
+    observed_at_utc: UTCDateTime | None = None
+    status: CompetitorObservationStatus
+
+    @field_validator("pricing_currency")
+    @classmethod
+    def validate_pricing_currency(cls, value: str | None) -> str | None:
+        if value is not None:
+            if len(value) != 3 or not value.isascii() or not value.isalpha() or not value.isupper():
+                raise ValueError("pricing_currency must be an uppercase three-letter ISO alpha-3 code")
+        return value
+
+    @model_validator(mode="after")
+    def validate_pricing_currency_requirement(self) -> "CompetitorObservation":
+        if self.pricing_observation_amount is not None and self.pricing_currency is None:
+            raise ValueError("pricing_currency is required when pricing_observation_amount is provided")
+        if self.pricing_observation_amount is None and self.pricing_currency is not None:
+            raise ValueError("pricing_currency must be absent when pricing_observation_amount is absent")
+        return self
+
+
+class PartnershipInformation(StrictBaseModel):
+    id: UUIDValue
+    target_market_id: UUIDValue
+    partner_name: str = Field(min_length=1, max_length=200)
+    partner_type: str = Field(min_length=1)
+    relationship_status: PartnershipRelationshipStatus
+    capability_summary: str | None = None
+    commercial_terms: str | None = None
+    evidence_ids: tuple[UUIDValue, ...] | None = None
+
+    @field_validator("partner_type")
+    @classmethod
+    def validate_partner_type(cls, value: str) -> str:
+        if not is_registered_partner_type(value):
+            raise ValueError("partner_type must be registered")
+        return value
+
+
+class EntryCostReference(FrozenBaseModel):
+    """Structured immutable reference to one or more evidence or calculation inputs."""
+
+    evidence_id: UUIDValue | None = None
+    function_id: str | None = Field(default=None, min_length=1)
+    tool_id: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_reference(self) -> "EntryCostReference":
+        kinds = sum(
+            (
+                self.evidence_id is not None,
+                self.function_id is not None,
+                self.tool_id is not None,
+            )
+        )
+        if kinds != 1:
+            raise ValueError("entry-cost reference must identify exactly one evidence, function or tool reference")
+        if self.function_id is not None and not is_registered_deterministic_function(self.function_id):
+            raise ValueError("function_id must identify a registered deterministic function")
+        if self.tool_id is not None and not is_registered_deterministic_tool(self.tool_id):
+            raise ValueError("tool_id must identify a registered deterministic tool")
+        return self
+
+
+class EstimatedEntryCost(StrictBaseModel):
+    id: UUIDValue
+    target_market_id: UUIDValue
+    cost_category: str = Field(min_length=1)
+    estimated_amount: DecimalValue
+    currency_code: str = Field(min_length=3, max_length=3)
+    calculation_method: str = Field(min_length=1)
+    calculation_version: str | None = Field(default=None, min_length=1)
+    reporting_period_start: date | None = None
+    reporting_period_end: date | None = None
+    evidence_ids: tuple[UUIDValue, ...] | None = None
+    calculated_from: tuple[EntryCostReference, ...] | None = None
+    confidence: QualitativeLevel | None = None
+    status: EstimatedEntryCostStatus
+
+    @field_validator("cost_category")
+    @classmethod
+    def validate_cost_category(cls, value: str) -> str:
+        if not is_registered_cost_category(value):
+            raise ValueError("cost_category must be registered")
+        return value
+
+    @field_validator("calculation_method")
+    @classmethod
+    def validate_calculation_method(cls, value: str) -> str:
+        if not is_registered_calculation_method(value):
+            raise ValueError("calculation_method must be registered or an explicit estimate method")
+        return value
+
+    @field_validator("currency_code")
+    @classmethod
+    def validate_currency_code(cls, value: str) -> str:
+        if len(value) != 3 or not value.isascii() or not value.isalpha() or not value.isupper():
+            raise ValueError("currency_code must be an uppercase three-letter ISO alpha-3 code")
+        return value
+
+    @model_validator(mode="after")
+    def validate_reporting_period(self) -> "EstimatedEntryCost":
+        if (
+            self.reporting_period_start is not None
+            and self.reporting_period_end is not None
+            and self.reporting_period_end < self.reporting_period_start
+        ):
+            raise ValueError("reporting_period_end must not precede reporting_period_start")
+        return self

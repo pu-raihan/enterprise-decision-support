@@ -7,11 +7,45 @@ from pydantic import ValidationError
 
 from backend.domain.market_expansion import (
     AssumptionValueType,
+    CompetitorObservation,
+    EntryCostReference,
+    EstimatedEntryCost,
     MarketAssumption,
     MarketAssumptionValue,
     MarketExpansionDetails,
+    PartnershipInformation,
     TargetMarket,
 )
+from backend.domain.registries import (
+    register_cost_category,
+    register_deterministic_calculation,
+    register_deterministic_tool,
+    register_partner_type,
+)
+import backend.domain.registries as registries
+
+
+BUILTIN_PARTNER_TYPES = frozenset({"Distributor", "Reseller", "Agent", "JointVenture"})
+BUILTIN_COST_CATEGORIES = frozenset({"MarketResearch", "Legal", "Setup", "Operations"})
+BUILTIN_DETERMINISTIC_CALCULATIONS = frozenset({"calculate-entry-cost"})
+BUILTIN_DETERMINISTIC_TOOLS = frozenset()
+
+
+@pytest.fixture(autouse=True)
+def isolate_dynamic_registries():
+    def reset() -> None:
+        registries._PARTNER_TYPES = frozenset(BUILTIN_PARTNER_TYPES)
+        registries.PARTNER_TYPE_REGISTRY = frozenset(BUILTIN_PARTNER_TYPES)
+        registries._COST_CATEGORIES = frozenset(BUILTIN_COST_CATEGORIES)
+        registries.COST_CATEGORY_REGISTRY = frozenset(BUILTIN_COST_CATEGORIES)
+        registries._DETERMINISTIC_CALCULATIONS = frozenset(BUILTIN_DETERMINISTIC_CALCULATIONS)
+        registries.DETERMINISTIC_CALCULATION_REGISTRY = frozenset(BUILTIN_DETERMINISTIC_CALCULATIONS)
+        registries._DETERMINISTIC_TOOL_REGISTRY = frozenset(BUILTIN_DETERMINISTIC_TOOLS)
+        registries.DETERMINISTIC_TOOL_REGISTRY = frozenset(BUILTIN_DETERMINISTIC_TOOLS)
+
+    reset()
+    yield
+    reset()
 
 
 def market_details_data() -> dict:
@@ -60,6 +94,55 @@ def market_assumption_data() -> dict:
         "evidence_ids": (uuid4(),),
         "review_status": "Unreviewed",
         "created_at_utc": "2026-11-30T10:00:00Z",
+    }
+
+
+def competitor_observation_data() -> dict:
+    return {
+        "id": uuid4(),
+        "target_market_id": uuid4(),
+        "competitor_name": "Example Competitor",
+        "observation": "Observed a strong local distribution presence.",
+        "positioning": "Premium enterprise provider",
+        "market_share_percentage": "18.25",
+        "pricing_observation_amount": "1250.50",
+        "pricing_currency": "EUR",
+        "evidence_ids": (uuid4(),),
+        "observed_at_utc": "2026-11-30T10:00:00Z",
+        "status": "Current",
+    }
+
+
+def partnership_information_data() -> dict:
+    return {
+        "id": uuid4(),
+        "target_market_id": uuid4(),
+        "partner_name": "Example Partner",
+        "partner_type": "Distributor",
+        "relationship_status": "InDiscussion",
+        "capability_summary": "Established regional logistics network.",
+        "commercial_terms": "Distribution proposal under review.",
+        "evidence_ids": (uuid4(),),
+    }
+
+
+def estimated_entry_cost_data() -> dict:
+    return {
+        "id": uuid4(),
+        "target_market_id": uuid4(),
+        "cost_category": "Setup",
+        "estimated_amount": "250000.125",
+        "currency_code": "EUR",
+        "calculation_method": "explicit-estimate",
+        "calculation_version": "1.0",
+        "reporting_period_start": date(2027, 1, 1),
+        "reporting_period_end": date(2027, 12, 31),
+        "evidence_ids": (uuid4(),),
+        "calculated_from": (
+            EntryCostReference(evidence_id=uuid4()),
+        ),
+        "confidence": "Medium",
+        "status": "Calculated",
     }
 
 
@@ -448,3 +531,481 @@ def test_market_assumption_date_rejects_datetime() -> None:
             value_type="Date",
             date_value=datetime(2027, 1, 1, 12, 0),
         )
+
+
+def test_competitor_observation_accepts_valid_data() -> None:
+    model = CompetitorObservation.model_validate(competitor_observation_data())
+    assert model.market_share_percentage == Decimal("18.25")
+    assert model.pricing_observation_amount == Decimal("1250.50")
+
+
+@pytest.mark.parametrize("field", ["id", "target_market_id", "competitor_name", "observation", "status"])
+def test_competitor_observation_rejects_missing_required_fields(field: str) -> None:
+    data = competitor_observation_data()
+    data.pop(field)
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_invalid_name_length() -> None:
+    data = competitor_observation_data()
+    data["competitor_name"] = "A" * 201
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_requires_pricing_currency() -> None:
+    data = competitor_observation_data()
+    data["pricing_currency"] = None
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_currency_without_pricing() -> None:
+    data = competitor_observation_data()
+    data["pricing_observation_amount"] = None
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+@pytest.mark.parametrize("currency", ["eur", "EU", "EURO", "E1R", ""])
+def test_competitor_observation_rejects_invalid_currency(currency: str) -> None:
+    data = competitor_observation_data()
+    data["pricing_currency"] = currency
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_float_decimal_values() -> None:
+    data = competitor_observation_data()
+    data["market_share_percentage"] = 18.25
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_invalid_evidence_uuid() -> None:
+    data = competitor_observation_data()
+    data["evidence_ids"] = ("not-a-uuid",)
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_naive_timestamp() -> None:
+    data = competitor_observation_data()
+    data["observed_at_utc"] = datetime(2026, 11, 30, 10, 0)
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_non_utc_timestamp() -> None:
+    data = competitor_observation_data()
+    data["observed_at_utc"] = "2026-11-30T10:00:00+01:00"
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+@pytest.mark.parametrize("status", ["Current", "Superseded", "Invalidated"])
+def test_competitor_observation_accepts_specified_statuses(status: str) -> None:
+    data = competitor_observation_data()
+    data["status"] = status
+    assert CompetitorObservation.model_validate(data).status.value == status
+
+
+def test_competitor_observation_rejects_invalid_status() -> None:
+    data = competitor_observation_data()
+    data["status"] = "Archived"
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_rejects_unexpected_field() -> None:
+    data = competitor_observation_data()
+    data["database_primary_key"] = 123
+    with pytest.raises(ValidationError):
+        CompetitorObservation.model_validate(data)
+
+
+def test_competitor_observation_evidence_collection_is_tuple() -> None:
+    model = CompetitorObservation.model_validate(competitor_observation_data())
+    assert isinstance(model.evidence_ids, tuple)
+
+
+def test_partnership_information_accepts_valid_data() -> None:
+    model = PartnershipInformation.model_validate(partnership_information_data())
+    assert model.partner_type == "Distributor"
+
+
+@pytest.mark.parametrize("field", ["id", "target_market_id", "partner_name", "partner_type", "relationship_status"])
+def test_partnership_information_rejects_missing_required_fields(field: str) -> None:
+    data = partnership_information_data()
+    data.pop(field)
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+@pytest.mark.parametrize("partner_type", ["Distributor", "Reseller", "Agent", "JointVenture"])
+def test_partnership_information_accepts_specified_partner_types(partner_type: str) -> None:
+    data = partnership_information_data()
+    data["partner_type"] = partner_type
+    assert PartnershipInformation.model_validate(data).partner_type == partner_type
+
+
+def test_partnership_information_rejects_invalid_partner_type() -> None:
+    data = partnership_information_data()
+    data["partner_type"] = "Supplier"
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["Candidate", "Contacted", "InDiscussion", "Proposed", "Approved", "Rejected", "Superseded"],
+)
+def test_partnership_information_accepts_specified_statuses(status: str) -> None:
+    data = partnership_information_data()
+    data["relationship_status"] = status
+    assert PartnershipInformation.model_validate(data).relationship_status.value == status
+
+
+def test_partnership_information_rejects_invalid_status() -> None:
+    data = partnership_information_data()
+    data["relationship_status"] = "Archived"
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+def test_partnership_information_rejects_invalid_uuid_and_evidence_uuid() -> None:
+    data = partnership_information_data()
+    data["target_market_id"] = "not-a-uuid"
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+    data = partnership_information_data()
+    data["evidence_ids"] = ("not-a-uuid",)
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+def test_partnership_information_rejects_partner_name_over_200_characters() -> None:
+    data = partnership_information_data()
+    data["partner_name"] = "A" * 201
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+def test_partnership_information_rejects_unexpected_field() -> None:
+    data = partnership_information_data()
+    data["database_primary_key"] = 123
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+def test_estimated_entry_cost_accepts_valid_data() -> None:
+    model = EstimatedEntryCost.model_validate(estimated_entry_cost_data())
+    assert model.estimated_amount == Decimal("250000.125")
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["id", "target_market_id", "cost_category", "estimated_amount", "currency_code", "calculation_method", "status"],
+)
+def test_estimated_entry_cost_rejects_missing_required_fields(field: str) -> None:
+    data = estimated_entry_cost_data()
+    data.pop(field)
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+@pytest.mark.parametrize("category", ["MarketResearch", "Legal", "Setup", "Operations"])
+def test_estimated_entry_cost_accepts_specified_categories(category: str) -> None:
+    data = estimated_entry_cost_data()
+    data["cost_category"] = category
+    assert EstimatedEntryCost.model_validate(data).cost_category == category
+
+
+def test_estimated_entry_cost_rejects_invalid_category() -> None:
+    data = estimated_entry_cost_data()
+    data["cost_category"] = "Marketing"
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+@pytest.mark.parametrize("currency", ["eur", "EU", "EURO", "E1R", ""])
+def test_estimated_entry_cost_rejects_invalid_currency(currency: str) -> None:
+    data = estimated_entry_cost_data()
+    data["currency_code"] = currency
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_rejects_float_amount() -> None:
+    data = estimated_entry_cost_data()
+    data["estimated_amount"] = 250000.125
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_preserves_decimal_precision() -> None:
+    data = estimated_entry_cost_data()
+    data["estimated_amount"] = "250000.1250"
+    model = EstimatedEntryCost.model_validate(data)
+    assert model.estimated_amount == Decimal("250000.1250")
+
+
+def test_estimated_entry_cost_rejects_reversed_reporting_period() -> None:
+    data = estimated_entry_cost_data()
+    data["reporting_period_start"] = date(2027, 12, 31)
+    data["reporting_period_end"] = date(2027, 1, 1)
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_rejects_invalid_evidence_uuid() -> None:
+    data = estimated_entry_cost_data()
+    data["evidence_ids"] = ("not-a-uuid",)
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_rejects_invalid_calculated_from_reference() -> None:
+    data = estimated_entry_cost_data()
+    data["calculated_from"] = ({},)
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+@pytest.mark.parametrize("status", ["Draft", "Calculated", "Approved", "Superseded", "Invalidated"])
+def test_estimated_entry_cost_accepts_specified_statuses(status: str) -> None:
+    data = estimated_entry_cost_data()
+    data["status"] = status
+    assert EstimatedEntryCost.model_validate(data).status.value == status
+
+
+def test_estimated_entry_cost_rejects_invalid_status() -> None:
+    data = estimated_entry_cost_data()
+    data["status"] = "Archived"
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_rejects_invalid_confidence() -> None:
+    data = estimated_entry_cost_data()
+    data["confidence"] = "Critical"
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_rejects_unexpected_field() -> None:
+    data = estimated_entry_cost_data()
+    data["database_primary_key"] = 123
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_estimated_entry_cost_collections_are_immutable() -> None:
+    model = EstimatedEntryCost.model_validate(estimated_entry_cost_data())
+    assert isinstance(model.evidence_ids, tuple)
+    assert isinstance(model.calculated_from, tuple)
+
+
+def test_registered_additional_partner_type_is_accepted() -> None:
+    register_partner_type("FranchisePartner")
+    data = partnership_information_data()
+    data["partner_type"] = "FranchisePartner"
+    model = PartnershipInformation.model_validate(data)
+    assert model.partner_type == "FranchisePartner"
+
+
+def test_unregistered_partner_type_is_rejected() -> None:
+    data = partnership_information_data()
+    data["partner_type"] = "UnregisteredPartner"
+    with pytest.raises(ValidationError):
+        PartnershipInformation.model_validate(data)
+
+
+def test_registered_additional_cost_category_is_accepted() -> None:
+    register_cost_category("Training")
+    data = estimated_entry_cost_data()
+    data["cost_category"] = "Training"
+    model = EstimatedEntryCost.model_validate(data)
+    assert model.cost_category == "Training"
+
+
+def test_unregistered_cost_category_is_rejected() -> None:
+    data = estimated_entry_cost_data()
+    data["cost_category"] = "UnregisteredCategory"
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_registered_deterministic_calculation_method_is_accepted() -> None:
+    register_deterministic_calculation("calculate-market-entry-total")
+    data = estimated_entry_cost_data()
+    data["calculation_method"] = "calculate-market-entry-total"
+    model = EstimatedEntryCost.model_validate(data)
+    assert model.calculation_method == "calculate-market-entry-total"
+
+
+def test_explicit_estimate_method_is_accepted() -> None:
+    data = estimated_entry_cost_data()
+    data["calculation_method"] = "explicit-estimate"
+    model = EstimatedEntryCost.model_validate(data)
+    assert model.calculation_method == "explicit-estimate"
+
+
+def test_unknown_calculation_method_is_rejected() -> None:
+    data = estimated_entry_cost_data()
+    data["calculation_method"] = "unknown-calculation"
+    with pytest.raises(ValidationError):
+        EstimatedEntryCost.model_validate(data)
+
+
+def test_registered_deterministic_tool_reference_is_accepted() -> None:
+    register_deterministic_tool("entry-cost-tool")
+    reference = EntryCostReference(tool_id="entry-cost-tool")
+    assert reference.tool_id == "entry-cost-tool"
+
+
+def test_unregistered_deterministic_tool_reference_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        EntryCostReference(tool_id="unknown-tool")
+
+
+def test_registered_deterministic_function_reference_is_accepted() -> None:
+    register_deterministic_calculation("calculate-registered-cost")
+    reference = EntryCostReference(function_id="calculate-registered-cost")
+    assert reference.function_id == "calculate-registered-cost"
+
+
+def test_unregistered_deterministic_function_reference_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        EntryCostReference(function_id="unknown-function")
+
+
+def test_entry_cost_reference_rejects_no_reference() -> None:
+    with pytest.raises(ValidationError):
+        EntryCostReference()
+
+
+def test_entry_cost_reference_accepts_evidence_only() -> None:
+    reference = EntryCostReference(evidence_id=uuid4())
+    assert reference.evidence_id is not None
+
+
+def test_entry_cost_reference_accepts_function_only() -> None:
+    register_deterministic_calculation("isolated-function")
+    reference = EntryCostReference(function_id="isolated-function")
+    assert reference.function_id == "isolated-function"
+
+
+def test_entry_cost_reference_accepts_tool_only() -> None:
+    register_deterministic_tool("isolated-tool")
+    reference = EntryCostReference(tool_id="isolated-tool")
+    assert reference.tool_id == "isolated-tool"
+
+
+def test_entry_cost_reference_rejects_two_references() -> None:
+    register_deterministic_calculation("isolated-function")
+    with pytest.raises(ValidationError):
+        EntryCostReference(evidence_id=uuid4(), function_id="isolated-function")
+
+
+def test_entry_cost_reference_rejects_all_three_references() -> None:
+    register_deterministic_calculation("isolated-function")
+    register_deterministic_tool("isolated-tool")
+    with pytest.raises(ValidationError):
+        EntryCostReference(
+            evidence_id=uuid4(),
+            function_id="isolated-function",
+            tool_id="isolated-tool",
+        )
+
+
+def test_duplicate_partner_registration_returns_false() -> None:
+    assert register_partner_type("Distributor") is False
+
+
+def test_duplicate_cost_category_registration_returns_false() -> None:
+    assert register_cost_category("Setup") is False
+
+
+def test_duplicate_calculation_registration_returns_false() -> None:
+    assert register_deterministic_calculation("calculate-entry-cost") is False
+
+
+def test_duplicate_tool_registration_returns_false() -> None:
+    register_deterministic_tool("isolated-tool")
+    assert register_deterministic_tool("isolated-tool") is False
+
+
+def test_registration_rejects_empty_identifiers() -> None:
+    for registration in (
+        register_partner_type,
+        register_cost_category,
+        register_deterministic_calculation,
+        register_deterministic_tool,
+    ):
+        with pytest.raises(ValueError):
+            registration("   ")
+
+
+def test_scalar_registry_fields_serialize_as_strings() -> None:
+    partnership = PartnershipInformation.model_validate(partnership_information_data())
+    cost = EstimatedEntryCost.model_validate(estimated_entry_cost_data())
+
+    assert partnership.model_dump(mode="json")["partner_type"] == "Distributor"
+    assert cost.model_dump(mode="json")["cost_category"] == "Setup"
+    assert cost.model_dump(mode="json")["calculation_method"] == "explicit-estimate"
+
+
+def test_dynamic_partner_registry_read_reflects_registration() -> None:
+    register_partner_type("RegistryPartner")
+    assert "RegistryPartner" in registries.get_registered_partner_types()
+
+
+def test_dynamic_cost_registry_read_reflects_registration() -> None:
+    register_cost_category("RegistryCost")
+    assert "RegistryCost" in registries.get_registered_cost_categories()
+
+
+def test_dynamic_calculation_registry_read_reflects_registration() -> None:
+    register_deterministic_calculation("registry-calculation")
+    assert "registry-calculation" in registries.get_registered_deterministic_calculations()
+
+
+def test_dynamic_tool_registry_read_reflects_registration() -> None:
+    register_deterministic_tool("registry-tool")
+    assert "registry-tool" in registries.get_registered_deterministic_tools()
+
+
+def test_new_partner_is_accepted_by_model() -> None:
+    register_partner_type("RegistryPartner")
+    data = partnership_information_data()
+    data["partner_type"] = "RegistryPartner"
+    assert PartnershipInformation.model_validate(data).partner_type == "RegistryPartner"
+
+
+def test_new_cost_category_is_accepted_by_model() -> None:
+    register_cost_category("RegistryCost")
+    data = estimated_entry_cost_data()
+    data["cost_category"] = "RegistryCost"
+    assert EstimatedEntryCost.model_validate(data).cost_category == "RegistryCost"
+
+
+def test_explicit_estimate_cannot_be_registered_as_deterministic_calculation() -> None:
+    with pytest.raises(ValueError):
+        register_deterministic_calculation("explicit-estimate")
+
+
+def test_registry_state_restored_after_successful_registration_test() -> None:
+    register_partner_type("TemporaryPartner")
+    assert "TemporaryPartner" in registries.get_registered_partner_types()
+
+
+def test_registry_state_is_isolated_from_previous_successful_test() -> None:
+    assert "TemporaryPartner" not in registries.get_registered_partner_types()
+
+
+def test_registry_state_restored_after_failure() -> None:
+    with pytest.raises(ValueError):
+        register_deterministic_calculation("explicit-estimate")
