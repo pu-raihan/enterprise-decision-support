@@ -828,9 +828,9 @@ def approved_criterion_data(criterion_key: str = "market-growth", weight: str = 
     }
 
 
-def approved_score_data(criterion_key: str = "market-growth") -> dict:
+def approved_score_data(criterion_key: str = "market-growth", alternative_id: object | None = None) -> dict:
     return {
-        "alternative_id": uuid4(),
+        "alternative_id": alternative_id or uuid4(),
         "criterion_key": criterion_key,
         "approved_score": "75.125",
         "score_status": "Provided",
@@ -840,6 +840,8 @@ def approved_score_data(criterion_key: str = "market-growth") -> dict:
 
 
 def approved_mcda_data() -> dict:
+    alternative_one = uuid4()
+    alternative_two = uuid4()
     return {
         "id": uuid4(),
         "decision_request_id": uuid4(),
@@ -853,13 +855,16 @@ def approved_mcda_data() -> dict:
         "reviewer_role": "DecisionReviewer",
         "input_hash": APPROVED_HASH,
         "status": "Approved",
+        "alternative_ids": (alternative_one, alternative_two),
         "criteria": (
             approved_criterion_data("market-growth", "0.4"),
             approved_criterion_data("entry-cost", "0.6"),
         ),
         "alternative_scores": (
-            approved_score_data("market-growth"),
-            approved_score_data("entry-cost"),
+            approved_score_data("market-growth", alternative_one),
+            approved_score_data("entry-cost", alternative_one),
+            approved_score_data("market-growth", alternative_two),
+            approved_score_data("entry-cost", alternative_two),
         ),
     }
 
@@ -870,12 +875,18 @@ def test_valid_approved_mcda() -> None:
     assert model.calculation_method == MCDACalculationMethod.WEIGHTED_SUM
 
 
+def test_valid_approved_mcda_declares_multiple_alternatives() -> None:
+    model = ApprovedMCDA.model_validate(approved_mcda_data())
+    assert len(model.alternative_ids) == 2
+    assert isinstance(model.alternative_ids, tuple)
+
+
 @pytest.mark.parametrize(
     "field",
     [
         "id", "decision_request_id", "source_proposal_id", "approval_record_id",
         "calculation_method", "normalization_method", "approved_at_utc",
-        "reviewer_id", "reviewer_role", "input_hash", "status", "criteria",
+        "reviewer_id", "reviewer_role", "input_hash", "status", "alternative_ids", "criteria",
     ],
 )
 def test_approved_mcda_rejects_missing_required_fields(field: str) -> None:
@@ -1060,7 +1071,7 @@ def test_approved_score_must_reference_nested_criterion() -> None:
 
 def test_duplicate_approved_score_keys_rejected() -> None:
     data = approved_mcda_data()
-    score = approved_score_data("market-growth")
+    score = approved_score_data("market-growth", data["alternative_ids"][0])
     data["alternative_scores"] = (score, {**score})
     with pytest.raises(ValidationError):
         ApprovedMCDA.model_validate(data)
@@ -1068,6 +1079,7 @@ def test_duplicate_approved_score_keys_rejected() -> None:
 
 def test_approved_snapshot_collections_are_immutable() -> None:
     model = ApprovedMCDA.model_validate(approved_mcda_data())
+    assert isinstance(model.alternative_ids, tuple)
     assert isinstance(model.criteria, tuple)
     assert isinstance(model.alternative_scores, tuple)
 
@@ -1106,3 +1118,45 @@ def test_approved_criterion_weight_rejects_float_or_boolean(value: object) -> No
     data["criteria"][0]["weight"] = value
     with pytest.raises(ValidationError):
         ApprovedMCDA.model_validate(data)
+
+
+def test_approved_mcda_rejects_empty_alternative_ids() -> None:
+    data = approved_mcda_data()
+    data["alternative_ids"] = ()
+    with pytest.raises(ValidationError):
+        ApprovedMCDA.model_validate(data)
+
+
+def test_approved_mcda_rejects_duplicate_alternative_ids() -> None:
+    data = approved_mcda_data()
+    data["alternative_ids"] = (data["alternative_ids"][0], data["alternative_ids"][0])
+    with pytest.raises(ValidationError):
+        ApprovedMCDA.model_validate(data)
+
+
+def test_approved_score_rejects_alternative_outside_alternative_ids() -> None:
+    data = approved_mcda_data()
+    data["alternative_scores"] = (
+        approved_score_data("market-growth", uuid4()),
+    )
+    with pytest.raises(ValidationError):
+        ApprovedMCDA.model_validate(data)
+
+
+def test_approved_alternative_without_score_records_is_accepted() -> None:
+    data = approved_mcda_data()
+    blocked_alternative = uuid4()
+    data["alternative_ids"] = (*data["alternative_ids"], blocked_alternative)
+    model = ApprovedMCDA.model_validate(data)
+    assert blocked_alternative in model.alternative_ids
+
+
+def test_approved_explicit_missing_score_remains_valid() -> None:
+    data = approved_mcda_data()
+    score = approved_score_data("market-growth", data["alternative_ids"][0])
+    score["score_status"] = "Missing"
+    score["approved_score"] = None
+    data["alternative_scores"] = (score,)
+    model = ApprovedMCDA.model_validate(data)
+    assert model.alternative_scores[0].score_status == AlternativeScoreStatus.MISSING
+    assert model.alternative_scores[0].approved_score is None

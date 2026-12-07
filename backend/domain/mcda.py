@@ -327,6 +327,7 @@ class ApprovedMCDA(FrozenBaseModel):
     reviewer_role: str = Field(min_length=1)
     input_hash: str
     status: ApprovedMCDAStatus
+    alternative_ids: tuple[UUIDValue, ...] = Field(min_length=1)
     criteria: tuple[ApprovedMCDACriterion, ...] = Field(min_length=1)
     alternative_scores: tuple[ApprovedAlternativeScore, ...] = ()
 
@@ -346,6 +347,12 @@ class ApprovedMCDA(FrozenBaseModel):
 
     @model_validator(mode="after")
     def validate_snapshot(self) -> "ApprovedMCDA":
+        alternative_ids: set[UUIDValue] = set()
+        for alternative_id in self.alternative_ids:
+            if alternative_id in alternative_ids:
+                raise ValueError("approved alternative_ids must be unique")
+            alternative_ids.add(alternative_id)
+
         weight_total = sum((criterion.weight for criterion in self.criteria), start=Decimal("0"))
         if weight_total != Decimal("1.0"):
             raise ValueError("approved criterion weights must sum to exactly 1.0")
@@ -358,6 +365,8 @@ class ApprovedMCDA(FrozenBaseModel):
 
         score_keys: set[tuple[UUIDValue, str]] = set()
         for score in self.alternative_scores:
+            if score.alternative_id not in alternative_ids:
+                raise ValueError("approved score alternative_id must reference an alternative in alternative_ids")
             if score.criterion_key not in criterion_keys:
                 raise ValueError("approved score criterion_key must reference a nested approved criterion")
             key = (score.alternative_id, score.criterion_key)
@@ -365,4 +374,121 @@ class ApprovedMCDA(FrozenBaseModel):
                 raise ValueError("duplicate (alternative_id, criterion_key) approved score key")
             score_keys.add(key)
 
+        return self
+
+
+class MCDAResultStatus(StrEnum):
+    CALCULATED = "Calculated"
+    INVALIDATED = "Invalidated"
+    SUPERSEDED = "Superseded"
+
+
+class MCDARankingStatus(StrEnum):
+    COMPLETE = "Complete"
+    PARTIAL = "Partial"
+    NO_FORMAL_RANKING = "NoFormalRanking"
+
+
+class MCDAItemStatus(StrEnum):
+    VALID = "Valid"
+    BLOCKED_OR_INVALID = "BlockedOrInvalid"
+
+
+class MCDATieHandling(StrEnum):
+    COMPETITION = "Competition"
+
+
+class MCDABlockingReasonCode(StrEnum):
+    MISSING_SCORE_RECORD = "MissingScoreRecord"
+    MISSING_SCORE = "MissingScore"
+    SCORE_OUT_OF_FIXED_SCALE = "ScoreOutOfFixedScale"
+    INVALID_FIXED_SCALE = "InvalidFixedScale"
+    INVALID_SCALE_VALIDITY_STATUS = "InvalidScaleValidityStatus"
+    UNSUPPORTED_DIRECTION = "UnsupportedDirection"
+    UNSUPPORTED_CALCULATION_METHOD = "UnsupportedCalculationMethod"
+    UNSUPPORTED_NORMALIZATION_METHOD = "UnsupportedNormalizationMethod"
+
+
+class MCDABlockingReason(FrozenBaseModel):
+    alternative_id: UUIDValue
+    criterion_key: str | None = None
+    reason_code: MCDABlockingReasonCode
+    explanation: str = Field(min_length=1)
+
+    @field_validator("criterion_key", "explanation")
+    @classmethod
+    def validate_non_whitespace(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("value must contain non-whitespace characters")
+        return value
+
+
+class MCDAAlternativeRankingItem(FrozenBaseModel):
+    alternative_id: UUIDValue
+    weighted_score: DecimalValue | None = None
+    rank: int | None = Field(default=None, ge=1)
+    status: MCDAItemStatus
+    blocking_reasons: tuple[MCDABlockingReason, ...] = ()
+    tie_handling: MCDATieHandling = MCDATieHandling.COMPETITION
+
+    @model_validator(mode="after")
+    def validate_item(self) -> "MCDAAlternativeRankingItem":
+        if self.status == MCDAItemStatus.VALID:
+            if self.weighted_score is None or self.rank is None:
+                raise ValueError("valid MCDA ranking item requires weighted_score and rank")
+            if self.blocking_reasons:
+                raise ValueError("valid MCDA ranking item cannot have blocking reasons")
+        elif self.weighted_score is not None or self.rank is not None:
+            raise ValueError("blocked MCDA ranking item cannot have weighted_score or rank")
+        elif not self.blocking_reasons:
+            raise ValueError("blocked MCDA ranking item requires blocking reasons")
+        return self
+
+
+class MCDAResult(FrozenBaseModel):
+    id: UUIDValue
+    approved_mcda_id: UUIDValue
+    engine_version: str = Field(min_length=1)
+    calculation_method: MCDACalculationMethod
+    calculation_version: str = Field(min_length=1)
+    calculation_timestamp_utc: UTCDateTime
+    input_hash: str
+    status: MCDAResultStatus
+    ranking_status: MCDARankingStatus
+    alternative_ranking: tuple[MCDAAlternativeRankingItem, ...] = ()
+
+    @field_validator("engine_version", "calculation_version")
+    @classmethod
+    def validate_non_whitespace(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("value must contain non-whitespace characters")
+        return value
+
+    @field_validator("input_hash")
+    @classmethod
+    def validate_input_hash(cls, value: str) -> str:
+        if SHA256_PATTERN.fullmatch(value) is None:
+            raise ValueError("input_hash must be a lowercase 64-character hexadecimal SHA-256 value")
+        return value
+
+    @model_validator(mode="after")
+    def validate_result(self) -> "MCDAResult":
+        ids = [item.alternative_id for item in self.alternative_ranking]
+        if len(ids) != len(set(ids)):
+            raise ValueError("alternative_ranking must contain each alternative exactly once")
+
+        blocked_count = sum(item.status == MCDAItemStatus.BLOCKED_OR_INVALID for item in self.alternative_ranking)
+        valid_count = len(self.alternative_ranking) - blocked_count
+
+        if blocked_count == 0:
+            expected = MCDARankingStatus.COMPLETE
+            if not self.alternative_ranking:
+                raise ValueError("complete MCDA result requires at least one ranked alternative")
+        elif valid_count == 0:
+            expected = MCDARankingStatus.NO_FORMAL_RANKING
+        else:
+            expected = MCDARankingStatus.PARTIAL
+
+        if self.ranking_status != expected:
+            raise ValueError("ranking_status does not match alternative item statuses")
         return self

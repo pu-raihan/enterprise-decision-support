@@ -505,32 +505,22 @@ Immutable snapshot of the human-approved MCDA inputs. This entity is the only va
 | `reviewer_role` | Required | Stable role at approval time |
 | `input_hash` | Required | Hash of canonical approved inputs |
 | `status` | Required | Approved, Superseded or Invalidated |
+| `alternative_ids` | Required | Immutable UUID collection containing every alternative included in the approved evaluation; at least one entry, with no duplicates |
 
 The approved snapshot contains no live references to mutable proposal values.
+
+`alternative_ids` is the complete alternative universe for the approved evaluation. It must not be inferred from the approved score collection. Every `ApprovedAlternativeScore.alternative_id` must reference an alternative present in `alternative_ids`; a score for an unlisted alternative is invalid. An alternative may be listed in `alternative_ids` without any score records and remains a valid snapshot entry for the future engine to identify and block.
+
+Every approved alternative is evaluated against every approved criterion. A score record may have `score_status = Missing`, or its `(alternative_id, criterion_key)` record may be absent. Both cases block formal ranking for that affected alternative. The engine must not replace Missing or absent scores with zero and must not redistribute criterion weights to compensate.
+
+An alternative with no score records must still appear in the deterministic calculation result as a blocked alternative.
 
 Snapshot criteria and scores are separate entities:
 
 - `ApprovedMCDACriterion`: approved criterion key, name, description, direction, weight, fixed scale minimum, fixed scale maximum and scale validity status. The weights sum to 1.0.
 - `ApprovedAlternativeScore`: approved alternative ID, approved criterion key, decimal approved score, score status (`Provided` or `Missing`), evidence references and rationale.
 
-### Fixed-scale MCDA normalization
-
-Each approved criterion has a fixed, criterion-defined scale with minimum and maximum values established before evaluating alternatives:
-
-- Benefit/maximum criterion: `normalized = (score - minimum) / (maximum - minimum)`.
-- Cost/minimum criterion: `normalized = (maximum - score) / (maximum - minimum)`.
-
-Normalized values must be in the inclusive range 0–1. The weighted-sum score is:
-
-`weighted_score(alternative) = sum(normalized_score(alternative, criterion) * approved_weight(criterion))`
-
-Approved weights must sum to 1.0. Equal weighted sums receive equal ranks using competition ranking.
-
-Missing scores are explicit missing values; they are never silently replaced with zero. An out-of-range score, an invalid scale (`maximum <= minimum`), or a missing required score invalidates ranking for the affected alternative or prevents formal ranking as specified by the approved snapshot. The engine must not produce a misleading complete ranking; it records `BlockedOrInvalid` status and identifies the affected alternative/criterion.
-
-Criterion-defined fixed scales are preferred to normalization by the minimum and maximum scores among alternatives in the current request because they keep comparisons stable when alternatives are added, removed or substituted and prevent the choice set from changing the scale of a criterion.
-
-Proposal normalization is indicative only. Only the normalized values and fixed scales copied into `ApprovedMCDA` are ranking inputs.
+For `ApprovedMCDACriterion.scale_validity_status`, exactly `"Valid"` is the sole recognised value that permits a criterion to proceed to MCDA evaluation. The comparison is exact and case-sensitive. `"Invalid"`, `"valid"`, `"VALID"`, unknown values, and any other value block the affected alternative. The engine must report `InvalidScaleValidityStatus` for any value other than exactly `"Valid"`. The approved snapshot value must not be silently normalized or modified. The engine must also defensively retain the fixed-scale validity check `fixed_maximum > fixed_minimum`.
 
 ### MCDAResult
 
