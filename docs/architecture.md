@@ -145,3 +145,23 @@ The following are explicitly deferred:
 - Docker configuration and containers
 - Dependency installation
 - Frontend or backend implementation
+
+## M2.1 Application Validation Boundary
+
+M2.1 introduces an application-layer aggregate validation service. The service accepts an immutable `DecisionRequestAggregateInput` containing the complete in-memory collections associated with one `DecisionRequest`, then coordinates the existing deterministic integration validators and returns a single `IntegrationValidationReport`.
+
+This boundary is intentionally narrow:
+
+- Domain schemas remain in `backend/domain/`.
+- Integration relationship checks remain in `backend/integration/`.
+- `AggregateValidationService` only supplies the aggregate collections to those validators and combines their issues in a fixed execution order.
+- No persistence, HTTP API, LangGraph orchestration, LLM calls or external integration are introduced.
+- Workflow orchestration may reuse this service later as a deterministic aggregate-checking capability, but it is not itself an orchestration implementation.
+
+## M2.2 Decision Request Application Boundary
+
+M2.2 introduces `DecisionRequestService` as the controlled application interface for creating, retrieving and status-changing `DecisionRequestAggregateInput` instances. The service validates every aggregate before create or replacement, preserves the original aggregate after failures and does not expose repository state directly.
+
+The `InMemoryDecisionRequestRepository` is a technology-neutral, process-local repository keyed by `DecisionRequest.id`. It isolates storage from the application service and deep-copies aggregates on insertion, replacement and retrieval. External persistence remains deferred.
+
+Application exceptions distinguish duplicate IDs, missing requests, aggregate validation failures and invalid status values. Aggregate validation failures retain the original `IntegrationValidationReport`. The domain currently defines the permitted `DecisionStatus` values but no explicit lifecycle transition table, so M2.2 safely permits all enum values and does not invent transition rules.
