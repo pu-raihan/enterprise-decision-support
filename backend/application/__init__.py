@@ -9,10 +9,18 @@ from backend.application.decision_request_service import (
     DuplicateDecisionRequestError,
     InMemoryDecisionRequestRepository,
     InvalidDecisionRequestStatusError,
+    InvalidAggregateUpdateError,
 )
 from backend.application.validation_service import (
     AggregateValidationService,
     DecisionRequestAggregateInput,
+)
+from backend.application.workflow_service import (
+    DecisionWorkflowService,
+    DuplicateWorkflowError,
+    UnsupportedStageProgressionError,
+    WorkflowCreationNotPermittedError,
+    WorkflowNotFoundError,
 )
 
 __all__ = [
@@ -26,4 +34,10 @@ __all__ = [
     "DuplicateDecisionRequestError",
     "InMemoryDecisionRequestRepository",
     "InvalidDecisionRequestStatusError",
+    "InvalidAggregateUpdateError",
+    "DecisionWorkflowService",
+    "DuplicateWorkflowError",
+    "UnsupportedStageProgressionError",
+    "WorkflowCreationNotPermittedError",
+    "WorkflowNotFoundError",
 ]

@@ -165,3 +165,13 @@ M2.2 introduces `DecisionRequestService` as the controlled application interface
 The `InMemoryDecisionRequestRepository` is a technology-neutral, process-local repository keyed by `DecisionRequest.id`. It isolates storage from the application service and deep-copies aggregates on insertion, replacement and retrieval. External persistence remains deferred.
 
 Application exceptions distinguish duplicate IDs, missing requests, aggregate validation failures and invalid status values. Aggregate validation failures retain the original `IntegrationValidationReport`. The domain currently defines the permitted `DecisionStatus` values but no explicit lifecycle transition table, so M2.2 safely permits all enum values and does not invent transition rules.
+
+## M2.3 Decision Workflow Application Boundary
+
+M2.3 adds `DecisionWorkflowService` as the deterministic application boundary for workflow executions associated with a `DecisionRequest`. The service retrieves aggregates through `DecisionRequestService`, creates `WorkflowExecution` records owned by the requested decision, and replaces aggregates only through `DecisionRequestService.replace_aggregate()` after complete aggregate validation.
+
+Workflow initialization uses the existing `WorkflowExecution` schema with `workflow_version = "1.0.0"`, `status = "Running"`, matching aware UTC creation/start timestamps, no completion timestamp, and no initial stage. The domain defines workflow statuses and permits an optional free-text `current_stage`, but it does not define a stage enum or stage-transition table. M2.3 therefore does not introduce stage progression; `advance_stage()` reports this limitation explicitly.
+
+The current `DecisionRequest` and `WorkflowExecution` domain models, and all integration validators, define no request-status eligibility rule for workflow creation. M2.3 therefore preserves workflow creation for every valid `DecisionRequest` status rather than inventing restrictions.
+
+No separate workflow lifecycle transition table is defined by the domain model. The service adds no request-status or workflow-status transition rules. The in-memory repository remains process-local and provides no concurrency guarantees.

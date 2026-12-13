@@ -44,6 +44,13 @@ class InvalidDecisionRequestStatusError(DecisionRequestApplicationError):
         super().__init__(f"Invalid decision request status: {new_status!r}")
 
 
+class InvalidAggregateUpdateError(DecisionRequestApplicationError):
+    def __init__(self, request_id: UUID, cause: object) -> None:
+        self.request_id = request_id
+        self.cause = cause
+        super().__init__(f"The aggregate update is invalid for decision request {request_id}.")
+
+
 class DecisionRequestRepository(Protocol):
     def contains(self, request_id: UUID) -> bool: ...
 
@@ -158,3 +165,29 @@ class DecisionRequestService:
             raise AggregateValidationFailure(report)
 
         return self._repository.replace(updated_aggregate)
+
+    def replace_aggregate(
+        self,
+        request_id: UUID,
+        updated_aggregate: DecisionRequestAggregateInput,
+    ) -> DecisionRequestAggregateInput:
+        self.get_by_id(request_id)
+
+        if updated_aggregate.request.id != request_id:
+            raise InvalidAggregateUpdateError(
+                request_id,
+                "DecisionRequest.id must remain unchanged.",
+            )
+
+        try:
+            validated = DecisionRequestAggregateInput.model_validate(
+                updated_aggregate.model_dump()
+            )
+        except ValidationError as exc:
+            raise InvalidAggregateUpdateError(request_id, exc) from exc
+
+        report = self._validation_service.validate(validated)
+        if not report.is_valid:
+            raise AggregateValidationFailure(report)
+
+        return self._repository.replace(validated)
