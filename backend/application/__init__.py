@@ -1,5 +1,11 @@
 """Application services for coordinating domain and integration validation."""
 
+from backend.application.approval_service import (
+    ApprovalNotFoundError,
+    ApprovalOutOfScopeError,
+    ApprovalService,
+    DuplicateApprovalError,
+)
 from backend.application.decision_request_service import (
     AggregateValidationFailure,
     DecisionRequestApplicationError,
@@ -22,6 +28,16 @@ from backend.application.workflow_service import (
     WorkflowCreationNotPermittedError,
     WorkflowNotFoundError,
 )
+from backend.application.final_decision_service import (
+    DuplicateFinalHumanDecisionError,
+    FinalHumanDecisionNotFoundError,
+    FinalHumanDecisionOutOfScopeError,
+    FinalHumanDecisionService,
+)
+from backend.application.application_facade import (
+    ApplicationFacade,
+    InconsistentApplicationDependenciesError,
+)
 
 __all__ = [
     "AggregateValidationService",
@@ -40,4 +56,14 @@ __all__ = [
     "UnsupportedStageProgressionError",
     "WorkflowCreationNotPermittedError",
     "WorkflowNotFoundError",
+    "ApprovalNotFoundError",
+    "ApprovalOutOfScopeError",
+    "ApprovalService",
+    "DuplicateApprovalError",
+    "DuplicateFinalHumanDecisionError",
+    "FinalHumanDecisionNotFoundError",
+    "FinalHumanDecisionOutOfScopeError",
+    "FinalHumanDecisionService",
+    "ApplicationFacade",
+    "InconsistentApplicationDependenciesError",
 ]

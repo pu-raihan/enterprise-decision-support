@@ -110,6 +110,14 @@ class DecisionRequestService:
             else AggregateValidationService()
         )
 
+    @property
+    def validation_service(self) -> AggregateValidationService:
+        return self._validation_service
+
+    @property
+    def repository(self) -> DecisionRequestRepository:
+        return self._repository
+
     def create(self, aggregate: DecisionRequestAggregateInput) -> DecisionRequestAggregateInput:
         report = self._validation_service.validate(aggregate)
         if not report.is_valid:

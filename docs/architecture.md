@@ -175,3 +175,19 @@ Workflow initialization uses the existing `WorkflowExecution` schema with `workf
 The current `DecisionRequest` and `WorkflowExecution` domain models, and all integration validators, define no request-status eligibility rule for workflow creation. M2.3 therefore preserves workflow creation for every valid `DecisionRequest` status rather than inventing restrictions.
 
 No separate workflow lifecycle transition table is defined by the domain model. The service adds no request-status or workflow-status transition rules. The in-memory repository remains process-local and provides no concurrency guarantees.
+
+## M2.4 Approval and Final Decision Services
+
+M2.4 provides `ApprovalService` and `FinalHumanDecisionService` as narrow application boundaries. `ApprovalService` records, retrieves and lists existing `ApprovalRecord` entities while preserving request and optional workflow ownership. `FinalHumanDecisionService` records and retrieves explicitly supplied `FinalHumanDecision` entities; it never generates a decision and it performs no alternative execution or enterprise action.
+
+Both services add records to the existing aggregate and replace it only through `DecisionRequestService.replace_aggregate()`. Complete aggregate validation remains the consistency boundary. Duplicate identifiers, out-of-scope references, missing requests and missing records use typed application exceptions. `FinalHumanDecision` remains distinct from `DecisionRecommendation`: recommendations are agent-prepared workflow outputs, while final decisions are explicit human-review records.
+
+The approval domain permits `Approve`, `Reject`, `Modify`, `Defer` and `Escalate` actions, and requires approved/modified snapshots for the corresponding `Approve`/`Modify` actions. The domain and integration validators do not define action-to-final-outcome consistency or resolve `ApprovalRecord.target_entity_type`/`target_entity_id` against an entity collection. Those relationships are therefore documented but not enforced by M2.4; applications must supply consistent synthetic data without treating it as a domain rule.
+
+## M2.5 Application Interface
+
+M2.5 provides `ApplicationFacade` to coordinate M2.1–M2.4 services without duplicating their logic. The facade supports creating and retrieving request aggregates, starting workflows, retrieving workflows, recording and retrieving approvals and final decisions, and retrieving current aggregate validation state. Its dependencies are injectable for testing.
+
+The repository remains in-memory and process-local. It provides no concurrency, durability or cross-process guarantees. The facade adds no stage policy, request-status eligibility, workflow-status transition, autonomous approval or alternative-execution behaviour. FastAPI, persistence, LangGraph, LLM, Azure and external enterprise integrations remain future capabilities, not implementations of M2.
+
+The facade uses one `DecisionRequestService` instance for all created supporting services. Injected supporting services must be backed by the same request service; a mismatched custom validator or request service dependency is rejected explicitly. `get_current_aggregate()` uses the request service's validation instance, so validation and storage operations share the same policy.

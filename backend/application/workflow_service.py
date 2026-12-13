@@ -64,6 +64,10 @@ class DecisionWorkflowService:
             else DecisionRequestService()
         )
 
+    @property
+    def decision_request_service(self) -> DecisionRequestService:
+        return self._decision_request_service
+
     def start(self, request_id: UUID) -> WorkflowExecution:
         # The domain and integration validators do not define a request-status
         # eligibility rule for workflow creation, so status is not restricted here.
