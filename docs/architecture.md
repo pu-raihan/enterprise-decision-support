@@ -191,3 +191,17 @@ M2.5 provides `ApplicationFacade` to coordinate M2.1–M2.4 services without dup
 The repository remains in-memory and process-local. It provides no concurrency, durability or cross-process guarantees. The facade adds no stage policy, request-status eligibility, workflow-status transition, autonomous approval or alternative-execution behaviour. FastAPI, persistence, LangGraph, LLM, Azure and external enterprise integrations remain future capabilities, not implementations of M2.
 
 The facade uses one `DecisionRequestService` instance for all created supporting services. Injected supporting services must be backed by the same request service; a mismatched custom validator or request service dependency is rejected explicitly. `get_current_aggregate()` uses the request service's validation instance, so validation and storage operations share the same policy.
+
+## M3.1 Orchestration Foundation
+
+M3.1 establishes `backend/orchestration/` as a deterministic boundary for future agentic workflows. It introduces Pydantic-validated workflow state, execution context, reusable agent and tool contracts, explicit tool permission checks, typed orchestration errors, and a minimal LangGraph graph. The graph validates state, performs a bounded deterministic analysis step, and reaches either completion or a human checkpoint.
+
+Orchestration state is a reference-oriented representation: it carries identifiers for the decision, workflow, context, evidence, risks, alternatives, agent executions and tool calls rather than duplicating complete domain entities. Execution metadata is limited to primitive values. Existing M1 domain schemas and M2 application services remain the source of domain and aggregate consistency.
+
+Agent and tool contracts are provider-agnostic. The tool registry enforces both tool identifier and required-capability permissions before invocation. M3.1 includes a deterministic test agent and bounded test tool, but no specialised enterprise agents, live model provider, external integration or unrestricted execution mechanism.
+
+The LangGraph foundation pauses at a pending human checkpoint and never resumes as approved from a missing or invalid response. A matching approval response is required for later continuation; rejection or invalid response stops the workflow. This checkpoint is an orchestration contract only; M3.1 does not create `ApprovalRecord` or `FinalHumanDecision` entities automatically.
+
+M3.1 currently uses deterministic in-memory state replay: every dictionary or `WorkflowState` instance is revalidated before graph execution, and state changes are produced through validated immutable updates. Pending checkpoints block subsequent graph work. A matching approval resumes only the checkpoint continuation; rejection is terminal; mismatched or missing responses do not infer approval. Resolved checkpoints are not reusable. This is not LangGraph durable interrupt/resume support and no checkpointer or persistent graph state is implemented.
+
+M3.2–M3.4 may implement specialised agents, evidence/risk/alternative analysis, MCDA proposal generation and recommendation preparation. Those capabilities, durable audit storage, LangGraph persistence, FastAPI exposure and external integrations remain deferred.

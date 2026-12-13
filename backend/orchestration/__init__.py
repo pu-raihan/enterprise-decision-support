@@ -1,0 +1,70 @@
+"""M3.1 orchestration foundation for bounded decision-support workflows."""
+
+from backend.orchestration.contracts import (
+    AgentContract,
+    AgentExecutionResult,
+    AgentInput,
+    AgentOutput,
+    DeterministicAgent,
+    ExecutionContext,
+    ExecutionStatus,
+    ToolContract,
+    ToolInput,
+    ToolOutput,
+)
+from backend.orchestration.errors import (
+    DuplicateToolRegistrationError,
+    InvalidExecutionContextError,
+    InvalidToolContractError,
+    InvalidToolInputError,
+    InvalidToolOutputError,
+    InvalidWorkflowStateError,
+    MissingPermissionError,
+    OrchestrationError,
+    PendingHumanCheckpointError,
+    ToolExecutionError,
+    ToolNotFoundError,
+)
+from backend.orchestration.graph import build_orchestration_graph, execute_orchestration
+from backend.orchestration.state import (
+    HumanCheckpointResponse,
+    HumanCheckpointStatus,
+    HumanResponseStatus,
+    OrchestrationError as StateOrchestrationError,
+    PendingHumanCheckpoint,
+    WorkflowState,
+)
+from backend.orchestration.tools import ToolRegistry
+
+__all__ = [
+    "AgentContract",
+    "AgentExecutionResult",
+    "AgentInput",
+    "AgentOutput",
+    "DeterministicAgent",
+    "ExecutionContext",
+    "ExecutionStatus",
+    "ToolContract",
+    "ToolInput",
+    "ToolOutput",
+    "DuplicateToolRegistrationError",
+    "InvalidExecutionContextError",
+    "InvalidToolContractError",
+    "InvalidToolInputError",
+    "InvalidToolOutputError",
+    "InvalidWorkflowStateError",
+    "MissingPermissionError",
+    "OrchestrationError",
+    "PendingHumanCheckpointError",
+    "ToolExecutionError",
+    "ToolNotFoundError",
+    "build_orchestration_graph",
+    "execute_orchestration",
+    "HumanCheckpointResponse",
+    "HumanCheckpointStatus",
+    "HumanResponseStatus",
+    "StateOrchestrationError",
+    "PendingHumanCheckpoint",
+    "WorkflowState",
+    "ToolRegistry",
+]
