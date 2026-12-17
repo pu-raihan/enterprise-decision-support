@@ -1,5 +1,32 @@
 """M3.1 orchestration foundation for bounded decision-support workflows."""
 
+from backend.orchestration.analysis import (
+    ContextInterpretation,
+    ContextInterpretationInput,
+    EvidenceAssessment,
+    EvidenceAssessmentResult,
+    EvidenceCompleteness,
+    EvidenceIntegrity,
+    EvidenceProcessingInput,
+    EvidenceRelevance,
+    EvidenceReliability,
+    EvidenceRiskSignal,
+    M32AnalysisInput,
+    RiskBasis,
+    RiskAnalysisInput,
+    RiskAnalysisResult,
+    RiskAssessmentItem,
+)
+from backend.orchestration.agents import (
+    ContextInterpretationAgent,
+    EvidenceProcessingAgent,
+    RiskAnalysisAgent,
+)
+from backend.orchestration.application_integration import (
+    DuplicateRiskRecordError,
+    RiskRecordApplicationIntegration,
+    RiskRecordOutOfScopeError,
+)
 from backend.orchestration.contracts import (
     AgentContract,
     AgentExecutionResult,
@@ -26,6 +53,7 @@ from backend.orchestration.errors import (
     ToolNotFoundError,
 )
 from backend.orchestration.graph import build_orchestration_graph, execute_orchestration
+from backend.orchestration.m32_graph import build_m32_analysis_graph, execute_m32_analysis
 from backend.orchestration.state import (
     HumanCheckpointResponse,
     HumanCheckpointStatus,
@@ -60,6 +88,26 @@ __all__ = [
     "ToolNotFoundError",
     "build_orchestration_graph",
     "execute_orchestration",
+    "build_m32_analysis_graph",
+    "execute_m32_analysis",
+    "ContextInterpretation",
+    "ContextInterpretationAgent",
+    "ContextInterpretationInput",
+    "EvidenceAssessment",
+    "EvidenceAssessmentResult",
+    "EvidenceCompleteness",
+    "EvidenceIntegrity",
+    "EvidenceReliability",
+    "EvidenceRiskSignal",
+    "EvidenceProcessingAgent",
+    "EvidenceProcessingInput",
+    "EvidenceRelevance",
+    "M32AnalysisInput",
+    "RiskAnalysisAgent",
+    "RiskAnalysisInput",
+    "RiskAnalysisResult",
+    "RiskAssessmentItem",
+    "RiskBasis",
     "HumanCheckpointResponse",
     "HumanCheckpointStatus",
     "HumanResponseStatus",
@@ -67,4 +115,7 @@ __all__ = [
     "PendingHumanCheckpoint",
     "WorkflowState",
     "ToolRegistry",
+    "RiskRecordApplicationIntegration",
+    "DuplicateRiskRecordError",
+    "RiskRecordOutOfScopeError",
 ]

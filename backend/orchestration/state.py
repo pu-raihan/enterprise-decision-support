@@ -8,6 +8,11 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from backend.domain.common import FrozenBaseModel, UTCDateTime, UUIDValue
 from backend.domain.workflow import WorkflowStatus
+from backend.orchestration.analysis import (
+    ContextInterpretation,
+    EvidenceAssessmentResult,
+    RiskAnalysisResult,
+)
 
 
 class HumanCheckpointStatus(StrEnum):
@@ -55,6 +60,9 @@ class WorkflowState(FrozenBaseModel):
     human_response: HumanCheckpointResponse | None = None
     error: OrchestrationError | None = None
     execution_metadata: MappingProxyType[str, str | int | bool] = Field(default_factory=dict)
+    context_interpretation: ContextInterpretation | None = None
+    evidence_assessment: EvidenceAssessmentResult | None = None
+    risk_analysis: RiskAnalysisResult | None = None
 
     @model_validator(mode="after")
     def validate_human_checkpoint(self) -> "WorkflowState":
