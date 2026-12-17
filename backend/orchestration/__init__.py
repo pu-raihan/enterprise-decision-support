@@ -1,4 +1,17 @@
-"""M3.1 orchestration foundation for bounded decision-support workflows."""
+"""Bounded orchestration APIs for decision-support workflows."""
+
+from backend.orchestration.alternative_analysis import (
+    AlternativeAnalysisAgent,
+    AlternativeAnalysisInput,
+    AlternativeAnalysisResult,
+    AlternativeCandidate,
+    AlternativeEvaluation,
+    AssessmentBasis,
+    CandidateAssessment,
+    ConstraintConsideration,
+    EvidenceReference,
+    QualitativeAssessment,
+)
 
 from backend.orchestration.analysis import (
     ContextInterpretation,
@@ -53,7 +66,45 @@ from backend.orchestration.errors import (
     ToolNotFoundError,
 )
 from backend.orchestration.graph import build_orchestration_graph, execute_orchestration
+from backend.orchestration.mcda_binding import (
+    SNAPSHOT_VALUE_KEY,
+    approval_snapshot_hash,
+    approved_input_hash,
+    approved_input_payload,
+    bound_approved_values,
+    canonical_json,
+)
+from backend.orchestration.mcda_proposal import (
+    ClarificationCode,
+    MCDAClarification,
+    MCDAProposalAgent,
+    MCDAProposalInput,
+    MCDAProposalInputError,
+    MCDAProposalResult,
+    ProposalStatus,
+)
+from backend.orchestration.mcda_review import (
+    GovernedMCDAReview,
+    MCDAApprovalBindingUnsupportedError,
+    MCDAReviewError,
+)
 from backend.orchestration.m32_graph import build_m32_analysis_graph, execute_m32_analysis
+from backend.orchestration.m35_graph import (
+    CheckpointResponse,
+    IntegratedDecisionWorkflow,
+    IntegratedWorkflowError,
+    IntegratedWorkflowInput,
+    RecommendationBlockedError,
+)
+from backend.orchestration.recommendation_analysis import (
+    ConstraintAssessment,
+    ConstraintOutcome,
+    GovernedRecommendationAnalysis,
+    RecommendationAnalysisError,
+    RecommendationAnalysisInput,
+    RecommendationAnalysisResult,
+    RiskReviewOutcome,
+)
 from backend.orchestration.state import (
     HumanCheckpointResponse,
     HumanCheckpointStatus,
@@ -65,6 +116,16 @@ from backend.orchestration.state import (
 from backend.orchestration.tools import ToolRegistry
 
 __all__ = [
+    "AlternativeAnalysisAgent",
+    "AlternativeAnalysisInput",
+    "AlternativeAnalysisResult",
+    "AlternativeCandidate",
+    "AlternativeEvaluation",
+    "AssessmentBasis",
+    "CandidateAssessment",
+    "ConstraintConsideration",
+    "EvidenceReference",
+    "QualitativeAssessment",
     "AgentContract",
     "AgentExecutionResult",
     "AgentInput",
@@ -90,6 +151,34 @@ __all__ = [
     "execute_orchestration",
     "build_m32_analysis_graph",
     "execute_m32_analysis",
+    "CheckpointResponse",
+    "IntegratedDecisionWorkflow",
+    "IntegratedWorkflowError",
+    "IntegratedWorkflowInput",
+    "RecommendationBlockedError",
+    "SNAPSHOT_VALUE_KEY",
+    "approval_snapshot_hash",
+    "approved_input_hash",
+    "approved_input_payload",
+    "bound_approved_values",
+    "canonical_json",
+    "ClarificationCode",
+    "MCDAClarification",
+    "MCDAProposalAgent",
+    "MCDAProposalInput",
+    "MCDAProposalInputError",
+    "MCDAProposalResult",
+    "ProposalStatus",
+    "GovernedMCDAReview",
+    "MCDAApprovalBindingUnsupportedError",
+    "MCDAReviewError",
+    "ConstraintAssessment",
+    "ConstraintOutcome",
+    "GovernedRecommendationAnalysis",
+    "RecommendationAnalysisError",
+    "RecommendationAnalysisInput",
+    "RecommendationAnalysisResult",
+    "RiskReviewOutcome",
     "ContextInterpretation",
     "ContextInterpretationAgent",
     "ContextInterpretationInput",

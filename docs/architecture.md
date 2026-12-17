@@ -204,7 +204,7 @@ The LangGraph foundation pauses at a pending human checkpoint and never resumes 
 
 M3.1 currently uses deterministic in-memory state replay: every dictionary or `WorkflowState` instance is revalidated before graph execution, and state changes are produced through validated immutable updates. Pending checkpoints block subsequent graph work. A matching approval resumes only the checkpoint continuation; rejection is terminal; mismatched or missing responses do not infer approval. Resolved checkpoints are not reusable. This is not LangGraph durable interrupt/resume support and no checkpointer or persistent graph state is implemented.
 
-M3.2–M3.4 may implement specialised agents, evidence/risk/alternative analysis, MCDA proposal generation and recommendation preparation. Those capabilities, durable audit storage, LangGraph persistence, FastAPI exposure and external integrations remain deferred.
+M3.3 and M3.4 add callable deterministic analysis and persistence boundaries described below. M3.5 composes them into an in-process, checkpointed graph. Durable audit storage, durable graph persistence, FastAPI exposure and external integrations remain deferred.
 
 ## M3.2 Enterprise Context, Evidence and Risk Analysis
 
@@ -222,6 +222,52 @@ Missing information is not automatically a risk. Non-critical gaps remain clarif
 
 Matching contexts are deterministically ordered by version and ID, with the highest version used authoritatively. Disagreements between equally authoritative records in objectives, scopes, constraints, stakeholders, assumptions, horizons, data cutoff or status are preserved with source IDs as ambiguities; differences from older versions are not. Out-of-request contexts are rejected.
 
-LangGraph coordinates M3.2 as `validate → context interpretation → evidence processing → risk analysis → human checkpoint/complete`. Pending checkpoints block subsequent execution and no `ApprovalRecord` or `FinalHumanDecision` is created automatically. Generated risk records can be accepted only through `DecisionRequestService.replace_aggregate()` and complete M2 aggregate validation. No specialised M3.3 alternative or M3.4 recommendation functionality is implemented.
+LangGraph coordinates M3.2 as `validate → context interpretation → evidence processing → risk analysis → human checkpoint/complete`. Pending checkpoints block subsequent execution and no `ApprovalRecord` or `FinalHumanDecision` is created automatically. Generated risk records can be accepted only through `DecisionRequestService.replace_aggregate()` and complete M2 aggregate validation. M3.5 invokes this graph as the first stage of the integrated workflow.
 
 M3.2 records deterministic agent-execution identifiers as orchestration-state references for the three analysis roles. It does not create or persist `AgentExecution` or `ToolCallEvent` domain records; durable audit recording remains outside this milestone.
+
+## M3.3 Strategic Alternative Analysis
+
+M3.3 adds `AlternativeAnalysisAgent` for preparing proposed alternatives from explicitly supplied `AlternativeCandidate` inputs. Candidate identity, names, descriptions and qualitative assessments are caller-provided; the component does not autonomously invent or rank options. Evidence references are checked for request scope and retained with provenance limitations, but are not treated as proof that an assessment is true.
+
+The agent returns proposed `StrategicAlternative` records and qualitative evaluations. It identifies constraints but marks compliance as not assessed and requires human review. It does not persist alternatives itself, decide feasibility, infer unsupported benefits, or perform enterprise actions. Callers must store records through the validated M2 aggregate replacement boundary.
+
+## M3.4 Governed MCDA and Recommendation Preparation
+
+`MCDAProposalAgent` builds a proposal only from supplied alternatives, criteria, weights, score records and calculation settings. It validates request/execution scope, exact weight totals and score ranges. Missing alternatives, criteria or score values produce typed clarification results; no score, criterion or strategic preference is fabricated. A ready proposal can be submitted through `GovernedMCDAReview`.
+
+`GovernedMCDAReview` requires explicit approval/revision/snapshot records before formal calculation. Canonical serialization normalizes Unicode to NFC, sorts object keys, encodes finite decimals in normalized plain form, serializes UUIDs as strings, UTC timestamps with millisecond precision and a `Z` suffix, and preserves array order. SHA-256 binds approved inputs to the snapshot and approval envelope; approved values must carry the canonical input payload. The service revalidates the binding before calculation and persists the deterministic engine result only after aggregate validation succeeds. These hashes detect value changes and inconsistent records; they do not authenticate the reviewer or establish that a real human supplied the record.
+
+The review boundary rejects provided scores without resolvable in-request evidence, requires proposal/revision values to map exactly to the approved snapshot, and enforces each criterion weight is in `[0, 1]` in addition to the domain's exact sum rule. One result is permitted per approved snapshot. These are orchestration-boundary safeguards; they do not change the authoritative M1 domain policy.
+
+`GovernedRecommendationAnalysis` rechecks the canonical snapshot and approval binding, reproduces the MCDA result deterministically, and requires explicit scoped constraint and risk assessments before it can prepare a recommendation. Ties, incomplete rankings, unresolved/violated constraints, incomplete risk review or invalid references block recommendation creation. A prepared recommendation is marked `AwaitingReview`; this component does not approve it, record a final human decision, or initiate execution. Final approval and final-decision recording remain explicit operations through the M2 application services.
+
+Human identity authentication, compare-and-swap concurrency, durable persistence/checkpointing, autonomous alternative generation, live LLM use and external actions are not implemented. The approval and recommendation data structures supplied to the prototype must not be represented as authenticated reviewer evidence.
+
+## M3.5 Integrated Decision Workflow
+
+`IntegratedDecisionWorkflow` compiles one LangGraph with an `InMemorySaver`. It receives an existing request and running workflow, existing running agent executions and their scoped `ExecutionContext` values, caller-supplied candidates and MCDA inputs, and explicit IDs and timestamps. The existing M2 facade remains the application boundary; start verifies ownership, permissions and aggregate validity before setting the workflow's M3.5 start marker.
+
+The actual node sequence is:
+
+```text
+analysis (M3.2 context → evidence → risk)
+        → persist_risks → [uncertainty checkpoint if needed]
+        → alternatives (prepare and qualitatively evaluate supplied candidates)
+        → alternative_review checkpoint → proposal
+        → mcda_review checkpoint → calculate
+        → recommendation_inputs checkpoint (explicit constraint/risk assertions and attach)
+        → recommendation_review checkpoint → final_decision checkpoint → END
+```
+
+Rejection at uncertainty, alternative, MCDA or recommendation review routes to `END` with stopped status; MCDA and recommendation deferrals loop to a new checkpoint. The M3.2 graph retains its own uncertainty checkpoint and is resumed with its existing typed human-response mechanism, without re-running analysis agents. The M3.3 agent always requests alternative review. Generic uncertainty/alternative responses use the existing `HumanCheckpointResponse` approve/reject semantics; no unsupported `ApprovalRecord` checkpoint type is invented.
+
+Every interrupt exposes its checkpoint ID, kind and relevant review material. `start`, `get_state` and `resume` return LangGraph state snapshots; `resume` accepts `CheckpointResponse`, verifies the current checkpoint ID, revalidates the aggregate and agent scopes, and validates the specific payload before resuming with `Command(resume=...)`. Missing, mismatched and stale responses are rejected while the pending checkpoint remains available. Intermediate typed domain objects are serialized as JSON strings in graph state; the M2 aggregate retains accepted domain records. Only the wrapper methods provide locking and prevalidation; direct calls to the exposed compiled graph bypass that wrapper and are not a supported application entry point.
+
+The MCDA checkpoint presents the exact stored proposal. The response must supply a valid existing approval record and, for approval, an approved snapshot and optional human revision. The proposal must remain identical to the presented proposal, the snapshot must cover the reviewed alternatives, and `GovernedMCDAReview` validates revision equality, evidence, approval linkage, approved values and canonical input/envelope hashes before writing. Its deterministic calculation boundary rechecks those bindings. The recommendation boundary rechecks them again and reproduces the result before preparing a recommendation. Before recommendation review and final decision, the graph rechecks the generated recommendation and its supporting inputs, and verifies that the accepted review record was not changed.
+
+The recommendation-input checkpoint requires explicit caller-supplied scope and constraint/risk assertions; blockers leave it paused. Recommendation review requires a scoped `FinalRecommendationReview` approval targeting the recommendation. An approval does not create a decision: a separate checkpoint requires an explicitly supplied `FinalHumanDecision`, linked to this recommendation and its review approval, which the M2 `FinalHumanDecisionService` records. The final decision's workflow relationship is indirect through its recommendation and approval; the domain decision schema has no workflow ID. No enterprise action is performed.
+
+Each accepted approval or final decision uses existing validated M2 service/review boundaries. Graph state and workflow IDs prevent ordinary same-instance replay and duplicated records; an M3.5 marker on the workflow prevents another graph instance from starting that workflow from scratch. Matching generated risks and alternatives are idempotent while conflicting identities fail. These safeguards are not transactional across graph checkpoint and aggregate writes and do not provide cross-process concurrency or crash consistency. `InMemorySaver`, the repository and the instance lock are process-local: restarting the process or losing the graph instance loses resumability, and there is no durable cross-process recovery.
+
+Invalid checkpoint submissions fail before resuming and can be corrected; node or service failures propagate, mark the graph and workflow failed when possible, and stop downstream processing. Failure-status persistence can itself fail and is reported as an exception note; no rollback across separate writes is promised. The workflow record is Running while paused because existing agent boundaries require it, and becomes Completed, Stopped or Failed at terminal outcomes. Existing agent execution records are supplied by the caller and remain caller-managed; M3.2 execution identifiers and graph checkpoints are retained in state, but no new durable audit events or `ToolCallEvent` records are fabricated. No tools are invoked by this integrated flow. Review records and hashes attest to supplied data consistency, not an authenticated human identity.
