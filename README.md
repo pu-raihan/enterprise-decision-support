@@ -12,8 +12,8 @@ The project supports a workflow for interpreting organisational context, analysi
 - FastAPI backend
 - LangGraph orchestration
 - Vue 3 with TypeScript frontend
-- PostgreSQL for planned persistence (not implemented in M0)
-- Native Windows development (no Docker in M0 or the planned foundation)
+- SQLAlchemy 2.x and Alembic; PostgreSQL is the intended production database
+- Native Windows development; Docker is not required
 
 ## Repository Layout
 
@@ -23,11 +23,45 @@ The project supports a workflow for interpreting organisational context, analysi
 - `evaluation/` — scenarios, baselines, metrics and results
 - `docs/` — architecture and project documentation
 
-No application code, API endpoints, agents, or database models are implemented in M0.
+Domain models, application services, orchestration and optional SQL aggregate persistence are implemented. The API, frontend and external integrations remain planned.
 
 ## High-Level Architecture
 
-The Vue frontend will present decision context and human checkpoints. The FastAPI backend will expose application workflows and coordinate LangGraph orchestration. LangGraph will organise specialised agent roles and governed tool use, while deterministic functions will handle calculations and formal checks. The simulated ERP will provide controlled test evidence. PostgreSQL is planned for later persistence of evidence, intermediate outputs, decisions and audit events.
+The planned Vue frontend and FastAPI backend will expose the implemented LangGraph orchestration and deterministic decision-support functions. The optional SQL repository persists complete validated decision aggregates; graph checkpoints are still in memory.
+
+## Database configuration and migrations
+
+Install the project and test dependencies in a Python 3.13-compatible environment with `python -m pip install -e ".[test]"`. Configure a PostgreSQL database separately; copy the placeholders in `.env.example` into your environment or secret manager. The application does not load `.env` automatically. In PowerShell, set `DATABASE_URL` in the current process to your configured `postgresql+psycopg://` URL, URL-encoding special characters in credentials. No credential or URL is hardcoded in the application.
+
+Run migrations from the repository root:
+
+```powershell
+python -m alembic upgrade head
+python -m alembic current
+# Destructive: removes the initial table and all its data
+python -m alembic downgrade base
+```
+
+Create the repository explicitly; existing services default to in-memory storage if it is not injected:
+
+```python
+from backend.application.application_facade import ApplicationFacade
+from backend.application.decision_request_service import DecisionRequestService
+from backend.persistence import (
+	SQLAlchemyDecisionRequestRepository,
+	create_database_engine,
+	create_session_factory,
+	validate_database_connection,
+)
+
+engine = create_database_engine()  # Reads DATABASE_URL; does not create tables.
+validate_database_connection(engine)
+repository = SQLAlchemyDecisionRequestRepository(create_session_factory(engine))
+facade = ApplicationFacade(decision_request_service=DecisionRequestService(repository=repository))
+# Dispose the engine when the application shuts down.
+```
+
+Automated persistence tests use temporary SQLite files and require no PostgreSQL server or Docker. PostgreSQL deployment is supported by configuration and the migration, but has not been verified against a live server in these tests. Aggregate snapshots are not an append-only audit log; graph checkpoints are not persisted. See `docs/architecture.md` for transaction and concurrency limitations.
 
 ## Planned Milestones
 
