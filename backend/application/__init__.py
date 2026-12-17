@@ -38,6 +38,14 @@ from backend.application.application_facade import (
     ApplicationFacade,
     InconsistentApplicationDependenciesError,
 )
+from backend.application.evidence_ingestion_service import (
+    DuplicateEvidenceConflictError,
+    EvidenceIngestionError,
+    EvidenceIngestionResult,
+    EvidenceIngestionService,
+    InvalidEvidenceMetadataError,
+    SourceRetrievalFailure,
+)
 
 __all__ = [
     "AggregateValidationService",
@@ -66,4 +74,10 @@ __all__ = [
     "FinalHumanDecisionService",
     "ApplicationFacade",
     "InconsistentApplicationDependenciesError",
+    "DuplicateEvidenceConflictError",
+    "EvidenceIngestionError",
+    "EvidenceIngestionResult",
+    "EvidenceIngestionService",
+    "InvalidEvidenceMetadataError",
+    "SourceRetrievalFailure",
 ]

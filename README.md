@@ -63,6 +63,14 @@ facade = ApplicationFacade(decision_request_service=DecisionRequestService(repos
 
 Automated persistence tests use temporary SQLite files and require no PostgreSQL server or Docker. PostgreSQL deployment is supported by configuration and the migration, but has not been verified against a live server in these tests. Aggregate snapshots are not an append-only audit log; graph checkpoints are not persisted. See `docs/architecture.md` for transaction and concurrency limitations.
 
+## Controlled local evidence ingestion
+
+M4.2 provides an explicit source-adapter contract and a bounded local adapter for `.txt`, `.md`, `.json` and `.csv` items. Configure a permitted root and pass relative item references explicitly; the adapter does not scan directories, follow symlinks or remote links, execute content, or interpret embedded instructions. Provide source attribution, evidence type and authorization metadata explicitly. A configured source is not automatically authorized; existing `EvidenceRecord` validation still rejects unsupported authorizations or provenance.
+
+`EvidenceIngestionService` adds new evidence through the validated request aggregate and the injected in-memory or SQLAlchemy repository. Stable request/source/item IDs make identical re-ingestion return a duplicate; changed content for the same source identity is rejected. Errors do not expose source file content. Only the local fixture/development adapter is implemented; no ERP, CRM, cloud, regulatory website or other remote source integration is included.
+
+Run the isolated, synthetic M4.2 tests with `python -m pytest backend/tests/application/test_evidence_ingestion_m42.py -q`. Run all backend tests with `python -m pytest backend -q`. These tests use no external network, credentials, Docker or live PostgreSQL server.
+
 ## Planned Milestones
 
 - **M0 — Foundation:** repository structure, source-control configuration and architecture documentation.
