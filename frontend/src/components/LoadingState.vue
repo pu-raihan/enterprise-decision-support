@@ -1,0 +1,1 @@
+<template><div class="loading-state" role="status" aria-live="polite"><span class="loading-spinner"></span><span>Loading decision workspace…</span></div></template>
